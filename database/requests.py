@@ -31,6 +31,8 @@ def add_user(telegram_id, username):
             user = User(telegram_id=telegram_id, username=username)
             session.add(user)
             session.commit()
+            
+        session.expunge(user)
         return user
     except Exception as e:
         session.rollback()
@@ -40,23 +42,44 @@ def add_user(telegram_id, username):
         session.close()  # Гарантированное закрытие соединения
 
 # Функция для сохранения сообщения
-def add_message(user_id, chat_id, chat_title, text, message_date, media_type=None, media_file_id=None):
+def add_message(user_id, chat_id, chat_title, text, message_date, media_type=None, media_file_id=None, message_id=None):
     session = SessionLocal()
     try:
         new_message = Message(
-            user_id=user_id,              # Внутренний id пользователя (связь ForeignKey)
+            user_id=user_id,
             chat_id=chat_id,
             chat_title=chat_title,
             text=text,
             media_type=media_type,
             media_file_id=media_file_id,
-            created_at=message_date       # Реальное время из Telegram (message.date)
+            created_at=message_date,
+            message_id=message_id  # <--- сохраняем сюда
         )
         session.add(new_message)
         session.commit()
     except Exception as e:
         session.rollback()
-        logging.error(f"Ошибка при сохранении сообщения в базу данных: {e}")
-        raise e  # Пробрасываем ошибку дальше, чтобы main.py мог корректно ее поймать через logger.exception
+        logging.error(f"Ошибка при сохранении сообщения: {e}")
+        raise e
+    finally:
+        session.close()
+        # Функция для сохранения или обновления реакции на сообщение
+def add_reaction(message_id, reaction_emoji):
+    session = SessionLocal()
+    try:
+        # Ищем сообщение в базе по его ID в Telegram (или по вашему первичному ключу)
+        # Предполагается, что в модели Message есть поле message_id (айди сообщения в чате) и reactions
+        message = session.query(Message).filter_by(message_id=message_id).first()
+        
+        if message:
+            message.reactions = reaction_emoji  # Сохраняем/обновляем реакцию
+            session.commit()
+            logging.info(f"Реакция '{reaction_emoji}' для сообщения {message_id} успешно сохранена.")
+        else:
+            logging.warning(f"Сообщение с id {message_id} не найдено в базе для сохранения реакции.")
+    except Exception as e:
+        session.rollback()
+        logging.error(f"Ошибка при сохранении реакции в базу данных: {e}")
+        raise e
     finally:
         session.close()

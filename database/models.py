@@ -25,6 +25,8 @@ class Message(Base):
     media_type = Column(String, nullable=True)       # Тип медиа
     media_file_id = Column(String, nullable=True)    # Telegram file_id
     created_at = Column(DateTime)                    # Реальное время из Telegram (message.date)
+    reactions = Column(String, nullable=True)        # Реакции на сообщение
+    message_id = Column(Integer, unique=True, index=True)
 
     # Обратная связь
     user = relationship("User", back_populates="messages")

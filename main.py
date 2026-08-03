@@ -6,10 +6,11 @@ from aiogram.filters import Command
 from dotenv import load_dotenv
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.types import BufferedInputFile
+from aiogram.types import MessageReactionUpdated
 
 # Импорты модулей базы данных
 from database.connection import init_db
-from database.requests import add_user, add_message, get_messages_by_period
+from database.requests import add_user, add_message, get_messages_by_period, add_reaction
 
 # Настраиваем формат вывода логов в консоль
 logging.basicConfig(
@@ -114,7 +115,8 @@ async def aggregate_messages(message: types.Message):
             text=text,
             message_date=message.date,
             media_type=media_type,
-            media_file_id=media_file_id
+            media_file_id=media_file_id,
+            message_id=message.message_id
         )
         
         logging.info(f"Сообщение от пользователя {message.from_user.username} успешно сохранено.")
@@ -126,6 +128,20 @@ async def aggregate_messages(message: types.Message):
         # Пользователю говорим об ошибке, а не об успехе
         await message.answer("Произошла ошибка при сохранении сообщения в базу данных.")
 
+# Обработчик изменения реакций на сообщения
+@dp.message_reaction()
+async def on_message_reaction(reaction: MessageReactionUpdated):
+    try:
+        message_id = reaction.message_id
+        # Проверяем, появились ли новые реакции
+        if reaction.new_reaction:
+            # Берем эмодзи первой новой реакции
+            emoji = reaction.new_reaction[0].emoji
+            # Вызываем функцию сохранения в базу данных
+            add_reaction(message_id=message_id, reaction_emoji=emoji)
+            logging.info(f"Реакция '{emoji}' для сообщения {message_id} успешно сохранена.")
+    except Exception as e:
+        logging.error(f"Ошибка при обработке реакции: {e}")
 # Главная функция запуска
 async def main():
     init_db()  # Создает таблицы при запуске
